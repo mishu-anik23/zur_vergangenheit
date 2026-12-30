@@ -1,0 +1,1 @@
+{"id":"narrator","display_name_bn":"বর্ণনাকারী","display_name_en":"Narrator","role":"narrator","era_years":[1651,1717],"appearance":{"outfit":{"model":"models/characters/narrator_placeholder.glb","materials":{"robe":"none"}}},"voice":{"voice_id":"narrator_bn_male","backend":"bangla_ai","language":"bn","accent_note":"neutral and measured"},"blender_rig":null,"idle_animation":null}

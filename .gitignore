@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Generated pipeline artifacts
+cache/
+output/
+*.blend1
+
+# Blender
+blendcache_*/

@@ -1,0 +1,26 @@
+voices:
+  job_charnock_en_bn:
+    backend: bangla_ai
+    gender: male
+    style: formal
+  mughal_officer_01:
+    backend: bangla_ai
+    gender: male
+    style: sombre
+  bengali_merchant_01:
+    backend: bangla_ai
+    gender: male
+    style: colloquial
+  narrator_bn_male:
+    backend: bangla_ai
+    gender: male
+    style: narrator
+    speed: 0.95
+  murshid_quli_khan_01:
+    backend: bangla_ai
+    gender: male
+    style: authoritative
+  jomidar_agent_01:
+    backend: bangla_ai
+    gender: male
+    style: cunning
