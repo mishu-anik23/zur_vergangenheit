@@ -18,7 +18,9 @@ def main():
     if not srt.is_absolute(): srt=ROOT/srt
     if not out.is_absolute(): out=ROOT/out
     out.parent.mkdir(parents=True,exist_ok=True)
-    ffmpeg=shutil.which("ffmpeg")
+    ffmpeg=shutil.which("ffmpeg") or r"C:\Users\AM\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe"
+    if not Path(ffmpeg).exists():
+        ffmpeg=None
     if not ffmpeg:
         print("ffmpeg not found; subtitle burn skipped")
         return

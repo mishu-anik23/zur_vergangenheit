@@ -35,13 +35,14 @@ def build_scene(episode_path, scene_id, output):
     from camera_rigs import create_cameras
     cameras=create_cameras(bpy,scene_cfg.get("camera_shots",[]),bpy.context.scene,float(scene_cfg["duration_s"]))
 
-    bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT"
-    bpy.context.scene.render.resolution_x=1920
-    bpy.context.scene.render.resolution_y=1080
+    bpy.context.scene.render.engine="BLENDER_EEVEE"
+    bpy.context.scene.render.resolution_x=480
+    bpy.context.scene.render.resolution_y=270
     bpy.context.scene.render.resolution_percentage=100
+    bpy.context.scene.render.fps=min(int(episode.get("fps",6)),6)
 
     for line in scene_cfg.get("dialogue",[]):
-        bpy.context.scene.timeline_markers.new(line["line_id"],frame=int(float(line["start_s"])*24))
+        bpy.context.scene.timeline_markers.new(line["line_id"],frame=int(float(line["start_s"])*bpy.context.scene.render.fps)+1)
 
     output.parent.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(output))
@@ -53,7 +54,11 @@ def main():
     parser.add_argument("--episode",default="data/episodes/ep01_merchant_privilege.json")
     parser.add_argument("--scene-id",required=True)
     parser.add_argument("--output",required=True)
-    args=parser.parse_args()
+    if "--" in sys.argv:
+        script_args=sys.argv[sys.argv.index("--")+1:]
+    else:
+        script_args=sys.argv[1:]
+    args=parser.parse_args(script_args)
     episode_path=Path(args.episode)
     if not episode_path.is_absolute(): episode_path=ROOT/episode_path
     output=Path(args.output)

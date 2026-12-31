@@ -1,7 +1,7 @@
 project:
   name: plassey_ep01
-  fps: 24
-  resolution: [1920, 1080]
+  fps: 6
+  resolution: [480, 270]
   sample_rate: 48000
 
 paths:
@@ -12,7 +12,7 @@ paths:
   output: output
 
 render:
-  engine: BLENDER_EEVEE_NEXT
+  engine: BLENDER_EEVEE
   samples: 64
   denoise: true
   gpu: true

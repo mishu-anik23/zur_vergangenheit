@@ -23,7 +23,9 @@ def main():
     if not out.is_absolute(): out=ROOT/out
     out.parent.mkdir(parents=True,exist_ok=True)
 
-    ffmpeg=shutil.which("ffmpeg")
+    ffmpeg=shutil.which("ffmpeg") or r"C:\Users\AM\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.1-full_build\bin\ffmpeg.exe"
+    if not Path(ffmpeg).exists():
+        ffmpeg=None
     clips=[Path(p) for p in args.scene_clips if Path(p).exists()]
     if clips and ffmpeg:
         list_file=out.parent/"scene_clips.txt"

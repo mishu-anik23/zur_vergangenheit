@@ -10,6 +10,7 @@ Procedural Blender pipeline for *পলাশী: বিশ্বাসঘাত
 - Placeholder-safe character and camera helpers.
 - TTS manifest fallback using silent WAV assets, subtitle SRT fallback, and FFmpeg assembly hooks.
 - Data validation and idempotent pipeline orchestration.
+- Low-resource preview rendering is configured for 480×270 at 6 fps; change the episode settings and render policy for production output.
 
 ## Setup
 
@@ -19,7 +20,7 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-FFmpeg and Blender are optional for data and subtitle validation, but required for final rendering:
+FFmpeg and Blender are optional for data and subtitle validation, but required for scene rendering:
 
 - Blender 4.2 LTS on `PATH` as `blender`
 - FFmpeg 6+ on `PATH`
@@ -53,4 +54,4 @@ python -m unittest discover -s tests -v
 python orchestrator/validate.py --episode data/episodes/ep01_merchant_privilege.json --out cache/logs/validation.json
 ```
 
-Generated files are written under `cache/` and `output/`. The current TTS step is a placeholder pipeline: it creates silent WAV files unless a real TTS backend is added.
+Generated files are written under `cache/` and `output/`. The current character models are procedural stand-ins, SFX assets are not included, and the TTS step creates silent WAV files unless a real TTS backend is added. The six-fps setting is for previews, not the 24-fps production target in the original specification.

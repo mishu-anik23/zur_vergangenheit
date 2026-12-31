@@ -8,6 +8,23 @@ import time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
+BLENDER_CANDIDATES=[
+    ROOT.parent/"tools"/"blender-5.3.1-windows-x64"/"blender.exe",
+    Path("C:/tools/blender-5.3.1-windows-x64/blender.exe"),
+]
+FFMPEG_CANDIDATES=[
+    Path("C:/Users/AM/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.1-full_build/bin/ffmpeg.exe")
+]
+
+
+def find_tool(name,candidates):
+    found=shutil.which(name)
+    if found:
+        return found
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
 
 
 def run_command(command):
@@ -40,19 +57,17 @@ def main():
     for stage in stages:
         start=time.time(); status="ok"; failures=[]
         if stage=="build_scenes" or stage=="scenes":
-            blender=shutil.which("blender")
+            blender=find_tool("blender",BLENDER_CANDIDATES)
             for scene in episode["scenes"]:
                 if args.scene and scene["scene_id"]!=args.scene: continue
                 output=ROOT/"cache"/"renders"/scene["scene_id"]/(scene["scene_id"]+".blend")
-                if output.exists():
-                    continue
                 if not blender:
                     failures.append(f"{scene['scene_id']}: Blender executable not found")
                     continue
                 code=run_command([blender,"--background","--python",str(ROOT/"blender"/"scripts"/"build_scene.py"),"--","--episode",args.episode,"--scene-id",scene["scene_id"],"--output",str(output)])
                 if code!=0: failures.append(scene["scene_id"])
         elif stage=="render_scenes" or stage=="render":
-            blender=shutil.which("blender")
+            blender=find_tool("blender",BLENDER_CANDIDATES)
             if not blender:
                 failures.append("Blender executable not found")
             else:
@@ -60,8 +75,21 @@ def main():
                     if args.scene and scene["scene_id"]!=args.scene: continue
                     blend=ROOT/"cache"/"renders"/scene["scene_id"]/(scene["scene_id"]+".blend")
                     if blend.exists():
-                        code=run_command([blender,"--background",str(blend),"--python",str(ROOT/"blender"/"scripts"/"render_scene.py"),"--","--resolution","1920x1080","--fps","24","--start","1","--end",str(int(scene["duration_s"]*24)),"--output",str(ROOT/"cache"/"renders"/scene["scene_id"]/"frames"/"####.png")])
-                        if code!=0: failures.append(scene["scene_id"])
+                        frame_dir=ROOT/"cache"/"renders"/scene["scene_id"]/"frames"
+                        if frame_dir.exists():
+                            shutil.rmtree(frame_dir)
+                        frame_dir.mkdir(parents=True,exist_ok=True)
+                        render_fps=min(int(episode.get("fps",6)),6)
+                        width,height=episode.get("resolution",[480,270])
+                        code=run_command([blender,"--background",str(blend),"--python",str(ROOT/"blender"/"scripts"/"render_scene.py"),"--","--resolution",f"{width}x{height}","--fps",str(render_fps),"--start","1","--end",str(int(scene["duration_s"]*render_fps)),"--output",str(frame_dir/"####.png")])
+                        if code!=0:
+                            failures.append(scene["scene_id"])
+                        else:
+                            ffmpeg=find_tool("ffmpeg",FFMPEG_CANDIDATES)
+                            mp4=ROOT/"cache"/"renders"/scene["scene_id"]/(scene["scene_id"]+".mp4")
+                            if ffmpeg:
+                                encode_code=run_command([ffmpeg,"-y","-framerate",str(render_fps),"-i",str(frame_dir/"%04d.png"),"-c:v","libx264","-crf","16","-preset","slow","-pix_fmt","yuv420p",str(mp4)])
+                                if encode_code!=0: failures.append(scene["scene_id"]+":encode")
         elif stage=="tts":
             code=run_command([sys.executable,str(ROOT/"audio"/"tts"/"generate_vo.py"),"--episode",args.episode,"--voices","config/voices.yaml","--out","cache/tts"])
             if code!=0: failures.append("tts")
