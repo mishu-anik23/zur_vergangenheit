@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render photorealistic 1920x1080 @ 24fps cinematic scenes from high-res shot plates + period title cards."""
+"""Render smooth 1920x1080 @ 30fps cinematic scenes with eased Ken Burns motion and optical xfade transitions."""
 from __future__ import annotations
 
 import argparse
@@ -19,59 +19,6 @@ FFMPEG_CANDIDATES = [
     ),
 ]
 
-# Per-scene, per-shot directorial framing plan:
-# (plate_rel_path, fx, fy, z_start, z_end, pan_dx, pan_dy, grade_preset)
-SHOT_PLAN = {
-    "s01_hooghly_first_factory": {
-        "shot_01": ("s01_hooghly_first_factory/shot_01.jpg", 0.50, 0.52, 1.00, 1.12, 0.04, -0.01, "dawn_misty"),
-        "shot_02": ("s03_birth_of_calcutta/shot_04.jpg", 0.50, 0.44, 1.04, 1.16, 0.01, 0.00, "dawn_warm_adapt"),
-        "shot_03": ("s03_birth_of_calcutta/shot_04.jpg", 0.50, 0.38, 1.24, 1.38, -0.01, 0.00, "dawn_warm_adapt"),
-        "shot_04": ("s06_two_boats/shot_02.jpg", 0.50, 0.42, 1.04, 1.16, -0.02, 0.00, "dawn_misty"),
-        "shot_05": ("s05_dastak/shot_03.jpg", 0.68, 0.42, 1.18, 1.32, -0.02, 0.00, "dawn_misty"),
-        "shot_06": ("s01_hooghly_first_factory/shot_01.jpg", 0.44, 0.50, 1.02, 1.24, -0.04, -0.01, "dawn_misty"),
-    },
-    "s02_nawab_petition": {
-        "shot_01": ("s02_nawab_petition/shot_01.jpg", 0.50, 0.52, 1.00, 1.12, 0.03, 0.00, "darbar_afternoon"),
-        "shot_02": ("s02_nawab_petition/shot_02.jpg", 0.53, 0.48, 1.02, 1.18, 0.00, -0.02, "darbar_afternoon"),
-        "shot_03": ("s02_nawab_petition/shot_01.jpg", 0.38, 0.56, 1.55, 1.72, 0.01, -0.01, "darbar_afternoon"),
-        "shot_04": ("s02_nawab_petition/shot_02.jpg", 0.54, 0.40, 1.48, 1.68, 0.00, -0.01, "darbar_afternoon"),
-    },
-    "s03_birth_of_calcutta": {
-        "shot_01": ("s03_birth_of_calcutta/shot_01.jpg", 0.50, 0.54, 1.00, 1.14, 0.04, 0.00, "overcast_monsoon"),
-        "shot_02": ("s03_birth_of_calcutta/shot_04.jpg", 0.50, 0.46, 1.02, 1.14, -0.02, 0.00, "overcast_monsoon"),
-        "shot_03": ("s03_birth_of_calcutta/shot_03.jpg", 0.50, 0.44, 1.02, 1.16, 0.02, 0.00, "overcast_monsoon"),
-        "shot_04": ("s03_birth_of_calcutta/shot_04.jpg", 0.50, 0.36, 1.26, 1.44, 0.00, -0.01, "overcast_monsoon"),
-        "shot_05": ("s03_birth_of_calcutta/shot_01.jpg", 0.54, 0.50, 1.02, 1.24, 0.03, -0.01, "overcast_monsoon"),
-    },
-    "s04_bribes_zamindari": {
-        "shot_01": ("s04_bribes_zamindari/shot_01.jpg", 0.50, 0.50, 1.00, 1.12, 0.02, 0.00, "night_candle"),
-        "shot_02": ("s04_bribes_zamindari/shot_01.jpg", 0.35, 0.44, 1.55, 1.72, 0.01, -0.01, "night_candle"),
-        "shot_03": ("s04_bribes_zamindari/shot_03.jpg", 0.50, 0.54, 1.02, 1.18, 0.02, 0.01, "night_candle"),
-        "shot_04": ("s04_bribes_zamindari/shot_01.jpg", 0.72, 0.44, 1.55, 1.72, -0.01, -0.01, "night_candle"),
-    },
-    "s05_dastak": {
-        "shot_01": ("s05_dastak/shot_01.jpg", 0.52, 0.52, 1.00, 1.12, 0.03, 0.00, "day_clear"),
-        "shot_02": ("s07_empty_revenue/shot_05.jpg", 0.62, 0.68, 1.38, 1.56, -0.02, 0.00, "day_parchment_adapt"),
-        "shot_03": ("s05_dastak/shot_03.jpg", 0.64, 0.46, 1.02, 1.18, -0.01, -0.01, "day_clear"),
-        "shot_04": ("s05_dastak/shot_01.jpg", 0.66, 0.50, 1.60, 1.78, 0.00, -0.01, "day_clear"),
-        "shot_05": ("s05_dastak/shot_01.jpg", 0.75, 0.54, 1.35, 1.18, -0.04, 0.00, "day_clear"),
-    },
-    "s06_two_boats": {
-        "shot_01": ("s06_two_boats/shot_01.jpg", 0.50, 0.52, 1.00, 1.12, 0.02, 0.00, "day_hot"),
-        "shot_02": ("s06_two_boats/shot_02.jpg", 0.50, 0.44, 1.02, 1.18, -0.01, 0.00, "day_hot"),
-        "shot_03": ("s06_two_boats/shot_01.jpg", 0.74, 0.58, 1.68, 1.85, -0.01, -0.01, "day_hot"),
-        "shot_04": ("s07_empty_revenue/shot_05.jpg", 0.61, 0.68, 1.42, 1.62, 0.01, 0.00, "day_parchment_adapt"),
-        "shot_05": ("s06_two_boats/shot_01.jpg", 0.50, 0.50, 1.16, 1.02, 0.00, -0.01, "day_hot"),
-    },
-    "s07_empty_revenue": {
-        "shot_01": ("s07_empty_revenue/shot_04.jpg", 0.50, 0.48, 1.00, 1.10, 0.03, 0.00, "night_candle"),
-        "shot_02": ("s04_bribes_zamindari/shot_01.jpg", 0.52, 0.64, 1.52, 1.72, 0.01, 0.01, "night_candle"),
-        "shot_03": ("s02_nawab_petition/shot_02.jpg", 0.53, 0.44, 1.38, 1.56, 0.00, -0.01, "night_candle_adapt"),
-        "shot_04": ("s07_empty_revenue/shot_04.jpg", 0.48, 0.64, 1.02, 1.34, 0.00, 0.03, "night_candle"),
-        "shot_05": ("s07_empty_revenue/shot_05.jpg", 0.46, 0.50, 1.02, 1.18, 0.02, 0.00, "night_candle"),
-    },
-}
-
 GRADE_FILTERS = {
     "dawn_misty": "eq=contrast=1.04:brightness=0.01:saturation=1.06,colorbalance=rs=0.04:gs=0.01:bs=-0.04:rh=0.05:bh=-0.04",
     "dawn_warm_adapt": "eq=contrast=1.05:brightness=0.02:saturation=0.98,colorbalance=rs=0.08:gs=0.03:bs=-0.10:rm=0.07:gm=0.02:bm=-0.09:rh=0.10:bh=-0.10",
@@ -82,7 +29,10 @@ GRADE_FILTERS = {
     "day_clear": "eq=contrast=1.05:brightness=0.01:saturation=1.06",
     "day_parchment_adapt": "eq=contrast=1.02:brightness=0.09:saturation=0.95,colorbalance=rs=0.03:gs=0.03:bs=0.02",
     "day_hot": "eq=contrast=1.07:brightness=0.02:saturation=1.08,colorbalance=rs=0.05:gs=0.02:bs=-0.04",
+    "fact_plate": "eq=contrast=1.03:brightness=0.00:saturation=1.02",
 }
+
+ALLOWED_XFADES = {"dissolve", "fade", "fadeblack", "smoothleft", "smoothright", "wipeleft"}
 
 
 def find_ffmpeg() -> str:
@@ -135,7 +85,6 @@ def _render_bengali_overlay_with_libass(
     cx = int(round(width / 2))
     cy = int(round(height * y_frac))
     ass_path = out_png.with_suffix(".bn.ass")
-    # ASS colors are &HAABBGGRR; cream RGB(242, 232, 210) -> &H00D2E8F2
     ass_content = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
@@ -184,7 +133,6 @@ def render_title_card_image(scene_cfg: dict, episode: dict, out_png: Path, width
     img = Image.new("RGB", (width, height), (14, 11, 9))
     draw = ImageDraw.Draw(img)
 
-    # Subtle radial warm parchment vignette background
     for i in range(0, 60):
         t = i / 59.0
         r = int(34 - 22 * t)
@@ -201,12 +149,10 @@ def render_title_card_image(scene_cfg: dict, episode: dict, out_png: Path, width
     cream = (242, 232, 210)
     sub_col = (196, 182, 154)
 
-    # Double ornamental border
     m1, m2 = int(width * 0.055), int(width * 0.064)
     draw.rectangle([m1, m1, width - m1, height - m1], outline=gold_dim, width=2)
     draw.rectangle([m2, m2, width - m2, height - m2], outline=gold, width=1)
 
-    # Fonts (Noto Serif / Georgia for English; libass+HarfBuzz with Nirmala UI for Bengali shaping)
     bn_fonts = ["C:/Windows/Fonts/Nirmala.ttc", "C:/Windows/Fonts/NirmalaB.ttf", "C:/Windows/Fonts/segoeui.ttf"]
     en_serif = ["C:/Windows/Fonts/NotoSerif-Regular.ttf", "C:/Windows/Fonts/georgia.ttf", "C:/Windows/Fonts/NotoSans-Regular.ttf"]
     en_bold = ["C:/Windows/Fonts/NotoSerif-Bold.ttf", "C:/Windows/Fonts/georgiab.ttf", "C:/Windows/Fonts/NotoSans-Bold.ttf"]
@@ -253,7 +199,7 @@ def _render_single_shot(
     ffmpeg: str,
     plate_path: Path,
     out_mp4: Path,
-    duration_s: float,
+    total_frames: int,
     width: int,
     height: int,
     fps: int,
@@ -264,23 +210,27 @@ def _render_single_shot(
     pan_dx: float,
     pan_dy: float,
     grade: str,
-    fade_in_s: float = 0.35,
-    fade_out_s: float = 0.35,
+    fade_in_s: float = 0.0,
+    fade_out_s: float = 0.0,
     is_night_candle: bool = False,
     is_rain: bool = False,
+    is_fact_or_card: bool = False,
 ) -> None:
-    """Render one smooth 1080p @ 24fps shot clip with subpixel Ken Burns motion, color grade, and cinema grain."""
-    total_frames = max(1, int(round(duration_s * fps)))
+    """Render one smooth 1080p shot clip with sinusoidal ease-in/out Ken Burns motion."""
+    total_frames = max(2, int(total_frames))
     denom = max(1, total_frames - 1)
+    duration_s = total_frames / float(fps)
 
-    # Upscale source slightly for crisp zoompan without stepping artifacts
-    up_w = int(round(width * 1.5))
-    up_h = int(round(height * 1.5))
+    # Upscale source for smooth subpixel motion without stepping artifacts
+    scale_mult = 1.25 if is_fact_or_card else 1.5
+    up_w = int(round(width * scale_mult))
+    up_h = int(round(height * scale_mult))
 
-    # Smooth linear interpolation across normalized progress (on/denom)
-    z_expr = f"{z_start:.4f}+({z_end - z_start:.4f})*(on/{denom})"
-    cx_expr = f"({fx:.4f}+({pan_dx:.4f})*(on/{denom}))"
-    cy_expr = f"({fy:.4f}+({pan_dy:.4f})*(on/{denom}))"
+    # Smooth cosine S-curve easing (0 -> 1) for stabilized dolly/slider feel
+    ease = f"(0.5-0.5*cos(PI*on/{denom}))"
+    z_expr = f"{z_start:.4f}+({z_end - z_start:.4f})*{ease}"
+    cx_expr = f"({fx:.4f}+({pan_dx:.4f})*{ease})"
+    cy_expr = f"({fy:.4f}+({pan_dy:.4f})*{ease})"
     x_expr = f"max(0,min(iw-iw/zoom,iw*{cx_expr}-(iw/zoom)/2))"
     y_expr = f"max(0,min(ih-ih/zoom,ih*{cy_expr}-(ih/zoom)/2))"
 
@@ -292,20 +242,21 @@ def _render_single_shot(
     if grade in GRADE_FILTERS:
         filters.append(GRADE_FILTERS[grade])
 
-    # Subtle 35mm cinema film grain + vignette for organic live-action feel
-    noise_str = 6 if is_rain else 4
-    filters.append(f"noise=alls={noise_str}:allf=t+u")
-    filters.append("vignette=angle=PI/5")
+    if not is_fact_or_card:
+        noise_str = 5 if is_rain else 3
+        filters.append(f"noise=alls={noise_str}:allf=t+u")
+        filters.append("vignette=angle=PI/5")
+    else:
+        filters.append("vignette=angle=PI/6.5")
 
-    if is_night_candle:
-        # Subtle organic candle brightness breathe
-        filters.append("eq=brightness='0.014*sin(2*PI*t*1.3)+0.008*sin(2*PI*t*2.9)':eval=frame")
+    if is_night_candle and not is_fact_or_card:
+        filters.append("eq=brightness='0.014*sin(2*PI*t*1.5)+0.008*sin(2*PI*t*3.1)':eval=frame")
 
     if fade_in_s > 0.01:
-        filters.append(f"fade=t=in:st=0:d={fade_in_s:.2f}")
+        filters.append(f"fade=t=in:st=0:d={fade_in_s:.3f}")
     if fade_out_s > 0.01:
         fade_start = max(0.0, duration_s - fade_out_s)
-        filters.append(f"fade=t=out:st={fade_start:.2f}:d={fade_out_s:.2f}")
+        filters.append(f"fade=t=out:st={fade_start:.3f}:d={fade_out_s:.3f}")
 
     filters.append("format=yuv420p")
     vf = ",".join(filters)
@@ -328,7 +279,7 @@ def _render_single_shot(
             "-c:v",
             "libx264",
             "-crf",
-            "17",
+            "16",
             "-preset",
             "fast",
             "-pix_fmt",
@@ -339,71 +290,167 @@ def _render_single_shot(
     )
 
 
-def render_scene_cinematic(episode: dict, scene_cfg: dict, shots_root: Path, out_mp4: Path, width: int = 1920, height: int = 1080, fps: int = 24) -> Path:
+def _stitch_shots_with_xfade(
+    ffmpeg: str,
+    shot_clips: list[Path],
+    shot_frames: list[int],
+    transitions: list[tuple[str, int]],
+    out_mp4: Path,
+    fps: int,
+) -> None:
+    """Stitch all shot clips in a scene with exact frame-aligned optical xfade transitions."""
+    if len(shot_clips) == 1:
+        shutil.copy2(shot_clips[0], out_mp4)
+        return
+
+    cmd = [ffmpeg, "-y", "-loglevel", "error"]
+    for clip in shot_clips:
+        cmd.extend(["-i", str(clip)])
+
+    filter_parts: list[str] = []
+    for i in range(len(shot_clips)):
+        filter_parts.append(f"[{i}:v]settb=AVTB,fps={fps},format=yuv420p[v{i}]")
+
+    cur_label = "v0"
+    timeline_frames = shot_frames[0]
+    for i in range(1, len(shot_clips)):
+        trans_name, trans_frames = transitions[i - 1]
+        if trans_name not in ALLOWED_XFADES:
+            trans_name = "dissolve"
+        half_f = trans_frames // 2
+        offset_s = (timeline_frames - half_f) / float(fps)
+        dur_s = trans_frames / float(fps)
+        next_label = f"xf{i}" if i < len(shot_clips) - 1 else "vout"
+        filter_parts.append(
+            f"[{cur_label}][v{i}]xfade=transition={trans_name}:duration={dur_s:.6f}:offset={offset_s:.6f}[{next_label}]"
+        )
+        cur_label = next_label
+        timeline_frames += shot_frames[i]
+
+    total_scene_frames = sum(shot_frames)
+    filter_complex = ";".join(filter_parts)
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    cmd.extend(
+        [
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            f"[{cur_label}]",
+            "-frames:v",
+            str(total_scene_frames),
+            "-r",
+            str(fps),
+            "-c:v",
+            "libx264",
+            "-crf",
+            "17",
+            "-preset",
+            "fast",
+            "-pix_fmt",
+            "yuv420p",
+            str(out_mp4),
+        ]
+    )
+    subprocess.run(cmd, check=True)
+
+
+def render_scene_cinematic(
+    episode: dict,
+    scene_cfg: dict,
+    shots_root: Path,
+    out_mp4: Path,
+    width: int = 1920,
+    height: int = 1080,
+    fps: int = 30,
+) -> Path:
     ffmpeg = find_ffmpeg()
     scene_id = scene_cfg["scene_id"]
     work_dir = out_mp4.parent / "shots"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    scene_plan = SHOT_PLAN.get(scene_id, {})
     lighting_preset = scene_cfg.get("lighting", {}).get("preset", "day_clear")
     is_night = lighting_preset == "night_candle"
     is_rain = scene_cfg.get("weather") == "rainy"
-
-    shot_clips: list[Path] = []
     shots = scene_cfg.get("camera_shots", [])
 
+    # Snap every shot duration to exact even frame count & compute optical xfade half-overlaps
+    shot_frames: list[int] = []
+    for shot in shots:
+        f = max(4, int(round(float(shot["duration_s"]) * fps)))
+        if f % 2 != 0:
+            f += 1
+        shot_frames.append(f)
+
+    transitions: list[tuple[str, int]] = []
+    for i in range(1, len(shots)):
+        shot = shots[i]
+        t_name = str(shot.get("transition", "dissolve"))
+        t_s = float(shot.get("transition_s", 0.3333))
+        t_frames = max(4, int(round(t_s * fps)))
+        if t_frames % 2 != 0:
+            t_frames += 1
+        # Keep xfade safely shorter than half of either adjacent shot
+        max_allowed = min(shot_frames[i - 1], shot_frames[i]) - 4
+        t_frames = max(4, min(t_frames, max_allowed))
+        if t_frames % 2 != 0:
+            t_frames -= 1
+        transitions.append((t_name, t_frames))
+
+    shot_clips: list[Path] = []
     for idx, shot in enumerate(shots):
         shot_id = shot["id"]
-        dur = float(shot["duration_s"])
-        shot_mp4 = work_dir / f"{shot_id}.mp4"
-        fade_in = 0.85 if idx == 0 else 0.30
-        fade_out = 0.85 if idx == len(shots) - 1 else 0.30
+        lead_f = transitions[idx - 1][1] // 2 if idx > 0 else 0
+        tail_f = transitions[idx][1] // 2 if idx < len(shots) - 1 else 0
+        clip_frames = shot_frames[idx] + lead_f + tail_f
 
-        if shot["type"] == "title_card":
+        # Only fade in/out at scene boundaries; interior transitions use seamless xfade dissolves!
+        fade_in = 0.65 if idx == 0 else 0.0
+        fade_out = 0.65 if idx == len(shots) - 1 else 0.0
+        shot_mp4 = work_dir / f"{shot_id}.mp4"
+
+        if shot.get("type") == "title_card" or shot.get("plate") == "title_card":
             card_png = work_dir / f"{shot_id}_card.png"
             render_title_card_image(scene_cfg, episode, card_png, width=width, height=height)
             _render_single_shot(
                 ffmpeg,
                 card_png,
                 shot_mp4,
-                dur,
+                clip_frames,
                 width,
                 height,
                 fps,
                 fx=0.50,
                 fy=0.50,
                 z_start=1.00,
-                z_end=1.05,
+                z_end=1.04,
                 pan_dx=0.0,
                 pan_dy=0.0,
                 grade="",
-                fade_in_s=0.90,
-                fade_out_s=0.90,
+                fade_in_s=fade_in,
+                fade_out_s=fade_out,
+                is_fact_or_card=True,
             )
         else:
-            # Prefer exact dedicated file if user adds one later, otherwise follow directorial SHOT_PLAN
-            direct_candidates = [
-                shots_root / scene_id / f"{shot_id}.png",
-                shots_root / scene_id / f"{shot_id}.jpg",
-            ]
-            direct_file = next((p for p in direct_candidates if p.exists()), None)
-
-            if shot_id in scene_plan:
-                rel_plate, fx, fy, z0, z1, dx, dy, grade = scene_plan[shot_id]
-                plate_path = direct_file if direct_file is not None else (shots_root / rel_plate)
+            plate_rel = shot.get("plate")
+            if plate_rel:
+                plate_path = shots_root / plate_rel
             else:
-                plate_path = direct_file or (shots_root / scene_id / "shot_01.jpg")
-                fx, fy, z0, z1, dx, dy, grade = 0.50, 0.50, 1.00, 1.12, 0.02, 0.0, lighting_preset
-
+                plate_path = shots_root / scene_id / f"{shot_id}.jpg"
+                if not plate_path.exists():
+                    plate_path = shots_root / scene_id / "shot_01.jpg"
             if not plate_path.exists():
-                raise FileNotFoundError(f"Missing photorealistic shot plate: {plate_path}")
+                raise FileNotFoundError(f"Missing shot plate: {plate_path}")
+
+            framing = shot.get("framing", [0.50, 0.50, 1.00, 1.12, 0.02, 0.00])
+            fx, fy, z0, z1, dx, dy = [float(v) for v in framing]
+            grade = str(shot.get("grade", lighting_preset))
+            is_fact = grade == "fact_plate" or "fact_" in plate_path.name
 
             _render_single_shot(
                 ffmpeg,
                 plate_path,
                 shot_mp4,
-                dur,
+                clip_frames,
                 width,
                 height,
                 fps,
@@ -418,17 +465,11 @@ def render_scene_cinematic(episode: dict, scene_cfg: dict, shots_root: Path, out
                 fade_out_s=fade_out,
                 is_night_candle=is_night and grade.startswith("night"),
                 is_rain=is_rain,
+                is_fact_or_card=is_fact,
             )
         shot_clips.append(shot_mp4)
 
-    # Concatenate all shots in the scene cleanly with exact frame counts
-    concat_file = work_dir / "concat.txt"
-    concat_file.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in shot_clips), encoding="utf-8")
-    out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", str(out_mp4)],
-        check=True,
-    )
+    _stitch_shots_with_xfade(ffmpeg, shot_clips, shot_frames, transitions, out_mp4, fps=fps)
     return out_mp4
 
 
@@ -439,7 +480,7 @@ def main() -> int:
     parser.add_argument("--shots-dir", default="data/assets/cinematic_shots")
     parser.add_argument("--out", required=True)
     parser.add_argument("--resolution", default="1920x1080")
-    parser.add_argument("--fps", type=int, default=24)
+    parser.add_argument("--fps", type=int, default=30)
     args = parser.parse_args()
 
     episode_path = Path(args.episode)
@@ -459,7 +500,17 @@ def main() -> int:
 
     width, height = map(int, args.resolution.split("x"))
     render_scene_cinematic(episode, scene_cfg, shots_dir, out_mp4, width=width, height=height, fps=args.fps)
-    print(json.dumps({"scene_id": args.scene_id, "output": str(out_mp4.resolve()), "duration_s": scene_cfg["duration_s"], "resolution": [width, height], "fps": args.fps}))
+    print(
+        json.dumps(
+            {
+                "scene_id": args.scene_id,
+                "output": str(out_mp4.resolve()),
+                "duration_s": scene_cfg["duration_s"],
+                "resolution": [width, height],
+                "fps": args.fps,
+            }
+        )
+    )
     return 0
 
 

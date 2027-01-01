@@ -1,8 +1,9 @@
 project:
   name: plassey_ep01
-  fps: 24
+  fps: 30
   resolution: [1920, 1080]
   sample_rate: 48000
+  timing_mode: dynamic
 
 paths:
   episode_json: data/episodes/ep01_merchant_privilege.json
@@ -24,4 +25,4 @@ render:
 tts:
   backend: edge_tts
   default_voice: narrator_bn_male
-  speed_range: [0.85, 1.15]
+  speed_range: [0.90, 1.12]

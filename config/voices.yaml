@@ -1,44 +1,61 @@
 voices:
-  job_charnock_en_bn:
-    backend: edge_tts
-    edge_voice: bn-IN-BashkarNeural
-    rate: "-4%"
-    pitch: "-6Hz"
-    gender: male
-    style: formal
-  mughal_officer_01:
-    backend: edge_tts
-    edge_voice: bn-IN-BashkarNeural
-    rate: "-8%"
-    pitch: "-12Hz"
-    gender: male
-    style: sombre
-  bengali_merchant_01:
-    backend: edge_tts
-    edge_voice: bn-BD-PradeepNeural
-    rate: "+2%"
-    pitch: "+6Hz"
-    gender: male
-    style: colloquial
   narrator_bn_male:
     backend: edge_tts
     edge_voice: bn-BD-PradeepNeural
-    rate: "-6%"
-    pitch: "-4Hz"
+    rate: "-1%"
+    pitch: "-2Hz"
+    pan: 0.0
+    eq_profile: warm_narrator
     gender: male
     style: narrator
-    speed: 0.95
+    label: ""
+  job_charnock_en_bn:
+    backend: edge_tts
+    edge_voice: bn-IN-BashkarNeural
+    rate: "+1%"
+    pitch: "+0Hz"
+    pan: -0.14
+    eq_profile: crisp_envoy
+    gender: male
+    style: formal
+    label: "Charnock / Envoy"
   murshid_quli_khan_01:
     backend: edge_tts
     edge_voice: bn-BD-PradeepNeural
-    rate: "-10%"
-    pitch: "-11Hz"
+    rate: "-4%"
+    pitch: "-5Hz"
+    pan: 0.12
+    eq_profile: regal_darbar
     gender: male
     style: authoritative
+    label: "Nawab"
+  mughal_officer_01:
+    backend: edge_tts
+    edge_voice: bn-IN-BashkarNeural
+    rate: "-3%"
+    pitch: "-5Hz"
+    pan: 0.14
+    eq_profile: officer_firm
+    gender: male
+    style: sombre
+    label: "Mughal Officer"
+  bengali_merchant_01:
+    backend: edge_tts
+    edge_voice: bn-BD-PradeepNeural
+    rate: "+4%"
+    pitch: "+3Hz"
+    pan: 0.14
+    eq_profile: merchant_natural
+    gender: male
+    style: colloquial
+    label: "Bengali Merchant"
   jomidar_agent_01:
     backend: edge_tts
     edge_voice: bn-IN-BashkarNeural
     rate: "+5%"
-    pitch: "+7Hz"
+    pitch: "+3Hz"
+    pan: 0.12
+    eq_profile: broker_quick
     gender: male
     style: cunning
+    label: "Diwan / Agent"

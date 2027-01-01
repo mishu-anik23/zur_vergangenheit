@@ -75,12 +75,13 @@ def main() -> int:
     episode_path = ROOT / args.episode
     episode = json.loads(episode_path.read_text(encoding="utf-8"))
     width, height = episode.get("resolution", [1920, 1080])
-    render_fps = int(episode.get("fps", 24))
+    render_fps = int(episode.get("fps", 30))
 
     summaries = {"validation": "ok", "render_mode": args.render_mode, "timings": {}, "stages": []}
 
     if args.stage == "all":
-        stages = ["sfx", "build_scenes", "render_scenes", "tts", "subtitles", "assemble", "burn_subs"]
+        # Run TTS first so dynamic speech-driven shot/scene timings drive rendering, subtitles, and audio mix
+        stages = ["sfx", "tts", "subtitles", "build_scenes", "render_scenes", "assemble", "burn_subs"]
     else:
         stages = [args.stage]
 
@@ -222,10 +223,16 @@ def main() -> int:
                     "config/voices.yaml",
                     "--out",
                     "cache/tts",
+                    "--sync-episode",
                 ]
             )
             if code != 0:
                 failures.append("tts")
+            else:
+                # Reload dynamically resolved durations & timestamps for downstream stages
+                episode = json.loads(episode_path.read_text(encoding="utf-8"))
+                width, height = episode.get("resolution", [1920, 1080])
+                render_fps = int(episode.get("fps", 30))
 
         elif stage in ("subtitles", "subs"):
             code = run_command(

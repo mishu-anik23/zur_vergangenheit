@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +18,8 @@ def validate(episode_path: Path, characters_dir: Path) -> dict:
         return {"ok": False, "missing": [str(exc)], "warnings": warnings}
 
     scenes = episode.get("scenes", [])
-    if len(scenes) != 7:
-        warnings.append(f"Expected 7 scenes, found {len(scenes)}")
+    if len(scenes) < 1:
+        missing.append("No scenes defined in episode")
 
     voices = set()
     voice_file = ROOT / "config" / "voices.yaml"
@@ -33,18 +32,33 @@ def validate(episode_path: Path, characters_dir: Path) -> dict:
                 if line.startswith("  ") and line.endswith(":"):
                     voices.add(line.strip().rstrip(":"))
 
-    duration = 0
+    shots_root = ROOT / "data" / "assets" / "cinematic_shots"
+    duration = 0.0
     for scene in scenes:
+        scene_id = scene.get("scene_id", "<unknown>")
         scene_duration = float(scene.get("duration_s", 0))
         duration += scene_duration
         if not (scene.get("scene_id") and scene.get("environment") and scene.get("dialogue") is not None):
-            missing.append(f"Invalid scene data: {scene.get('scene_id', '<unknown>')}")
+            missing.append(f"Invalid scene data: {scene_id}")
+        if scene_duration <= 0:
+            missing.append(f"Non-positive scene duration: {scene_id}")
+
         env_module = ROOT / "blender" / "scripts" / "lib" / f"env_{scene.get('environment')}.py"
         if scene.get("environment") and not env_module.exists():
             missing.append(str(env_module))
-        shot_duration = sum(float(s.get("duration_s", 0)) for s in scene.get("camera_shots", []))
-        if abs(shot_duration - scene_duration) > 0.01:
-            warnings.append(f"{scene['scene_id']}: camera shots total {shot_duration}s != scene duration {scene_duration}s")
+
+        shots = scene.get("camera_shots", [])
+        if shots and all("duration_s" in s for s in shots):
+            shot_duration = sum(float(s.get("duration_s", 0)) for s in shots)
+            if abs(shot_duration - scene_duration) > 0.10:
+                warnings.append(f"{scene_id}: camera shots total {shot_duration:.2f}s != scene duration {scene_duration:.2f}s")
+
+        for shot in shots:
+            plate = shot.get("plate")
+            if plate and plate != "title_card":
+                plate_path = shots_root / plate
+                if not plate_path.exists():
+                    missing.append(f"shot_plate:{plate}")
 
         for character in scene.get("characters_present", []):
             if character == "narrator":
@@ -52,22 +66,35 @@ def validate(episode_path: Path, characters_dir: Path) -> dict:
             character_file = characters_dir / f"{character}.json"
             if not character_file.exists():
                 missing.append(str(character_file))
+
+        prev_start = -1.0
         for line in scene.get("dialogue", []):
             voice_id = line.get("voice_id")
             if voice_id not in voices:
                 missing.append(f"voice:{voice_id}")
             if not line.get("text_bn") or not line.get("text_en"):
                 missing.append(f"dialogue:{line.get('line_id')}")
+            start_s = float(line.get("start_s", 0.0))
+            if start_s < prev_start:
+                warnings.append(f"{scene_id}:{line.get('line_id')} start_s {start_s} precedes previous line {prev_start}")
+            prev_start = start_s
+
         for sfx in scene.get("sfx", []):
             asset = sfx.get("asset")
             sfx_file = ROOT / "data" / "assets" / "audio_sfx" / f"{asset}.wav"
             if asset and not sfx_file.exists():
-                warnings.append(f"missing placeholder SFX: {asset}")
+                warnings.append(f"missing SFX asset: {asset}")
 
-    if abs(duration - 840) > 30:
-        warnings.append(f"Episode duration {duration}s is outside target 840 ±30s")
+    if duration < 30.0:
+        warnings.append(f"Episode duration {duration:.1f}s is unexpectedly short")
 
-    return {"ok": not missing, "missing": sorted(set(missing)), "warnings": sorted(set(warnings)), "duration_s": duration}
+    return {
+        "ok": not missing,
+        "missing": sorted(set(missing)),
+        "warnings": sorted(set(warnings)),
+        "timing_mode": episode.get("timing_mode", "dynamic"),
+        "duration_s": round(duration, 3),
+    }
 
 
 def main() -> int:

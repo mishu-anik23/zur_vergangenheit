@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Bengali neural voiceover WAV assets for each dialogue line."""
+"""Generate natural Bengali neural voiceover WAV assets and solve dynamic episode timing."""
 from __future__ import annotations
 
 import argparse
@@ -8,6 +8,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -22,6 +23,11 @@ except ImportError:
     edge_tts = None
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from orchestrator.timeline import resolve_dynamic_timeline
+
 FFMPEG_CANDIDATES = [
     Path(
         "C:/Users/AM/AppData/Local/Microsoft/WinGet/Packages/"
@@ -31,12 +37,64 @@ FFMPEG_CANDIDATES = [
 ]
 
 DEFAULT_VOICE_PROFILES = {
-    "job_charnock_en_bn": {"edge_voice": "bn-IN-BashkarNeural", "rate": "-4%", "pitch": "-6Hz"},
-    "mughal_officer_01": {"edge_voice": "bn-IN-BashkarNeural", "rate": "-8%", "pitch": "-12Hz"},
-    "bengali_merchant_01": {"edge_voice": "bn-BD-PradeepNeural", "rate": "+2%", "pitch": "+6Hz"},
-    "narrator_bn_male": {"edge_voice": "bn-BD-PradeepNeural", "rate": "-6%", "pitch": "-4Hz"},
-    "murshid_quli_khan_01": {"edge_voice": "bn-BD-PradeepNeural", "rate": "-10%", "pitch": "-11Hz"},
-    "jomidar_agent_01": {"edge_voice": "bn-IN-BashkarNeural", "rate": "+5%", "pitch": "+7Hz"},
+    "narrator_bn_male": {
+        "edge_voice": "bn-BD-PradeepNeural",
+        "rate": "-1%",
+        "pitch": "-2Hz",
+        "pan": 0.0,
+        "eq_profile": "warm_narrator",
+        "label": "",
+    },
+    "job_charnock_en_bn": {
+        "edge_voice": "bn-IN-BashkarNeural",
+        "rate": "+1%",
+        "pitch": "+0Hz",
+        "pan": -0.14,
+        "eq_profile": "crisp_envoy",
+        "label": "Charnock / Envoy",
+    },
+    "murshid_quli_khan_01": {
+        "edge_voice": "bn-BD-PradeepNeural",
+        "rate": "-4%",
+        "pitch": "-5Hz",
+        "pan": 0.12,
+        "eq_profile": "regal_darbar",
+        "label": "Nawab",
+    },
+    "mughal_officer_01": {
+        "edge_voice": "bn-IN-BashkarNeural",
+        "rate": "-3%",
+        "pitch": "-5Hz",
+        "pan": 0.14,
+        "eq_profile": "officer_firm",
+        "label": "Mughal Officer",
+    },
+    "bengali_merchant_01": {
+        "edge_voice": "bn-BD-PradeepNeural",
+        "rate": "+4%",
+        "pitch": "+3Hz",
+        "pan": 0.14,
+        "eq_profile": "merchant_natural",
+        "label": "Bengali Merchant",
+    },
+    "jomidar_agent_01": {
+        "edge_voice": "bn-IN-BashkarNeural",
+        "rate": "+5%",
+        "pitch": "+3Hz",
+        "pan": 0.12,
+        "eq_profile": "broker_quick",
+        "label": "Diwan / Agent",
+    },
+}
+
+# Subtle acoustic EQ coloration per character for natural timbre separation without pitch artifacts
+EQ_FILTERS = {
+    "warm_narrator": "equalizer=f=180:t=q:w=1.2:g=2.2,equalizer=f=3200:t=q:w=1.4:g=1.4",
+    "crisp_envoy": "equalizer=f=2400:t=q:w=1.3:g=2.0,equalizer=f=240:t=q:w=1.2:g=-1.2",
+    "regal_darbar": "equalizer=f=145:t=q:w=1.2:g=2.8,aecho=0.85:0.75:26:0.12",
+    "officer_firm": "equalizer=f=190:t=q:w=1.3:g=1.8,equalizer=f=2800:t=q:w=1.2:g=1.5",
+    "merchant_natural": "equalizer=f=950:t=q:w=1.3:g=1.4,equalizer=f=3500:t=q:w=1.4:g=1.2",
+    "broker_quick": "equalizer=f=1800:t=q:w=1.2:g=1.8,equalizer=f=200:t=q:w=1.2:g=-1.0",
 }
 
 
@@ -79,7 +137,27 @@ async def _edge_tts_to_mp3(text: str, voice: str, rate: str, pitch: str, mp3_pat
     await communicate.save(str(mp3_path))
 
 
-def _convert_mp3_to_wav(ffmpeg: str, mp3_path: Path, wav_path: Path, sample_rate: int = 48000) -> None:
+def _convert_mp3_to_wav(
+    ffmpeg: str,
+    mp3_path: Path,
+    wav_path: Path,
+    eq_profile: str = "",
+    sample_rate: int = 48000,
+) -> None:
+    """Convert MP3 to clean 48kHz WAV with trimmed leading/trailing silence, subtle EQ, and broadcast loudnorm."""
+    filters = [
+        "highpass=f=75",
+        # Trim dead leading and trailing digital silence for snappy conversational handoffs
+        "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-45dB",
+        "areverse",
+        "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-45dB",
+        "areverse",
+    ]
+    if eq_profile in EQ_FILTERS:
+        filters.append(EQ_FILTERS[eq_profile])
+    filters.append("loudnorm=I=-16:TP=-1.5:LRA=8")
+    filters.append("afade=t=in:st=0:d=0.018")
+
     subprocess.run(
         [
             ffmpeg,
@@ -95,39 +173,30 @@ def _convert_mp3_to_wav(ffmpeg: str, mp3_path: Path, wav_path: Path, sample_rate
             "-c:a",
             "pcm_s16le",
             "-af",
-            "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=9",
+            ",".join(filters),
             str(wav_path),
         ],
         check=True,
     )
 
 
-def _scale_rate(rate_str: str, extra_pct: int) -> str:
-    try:
-        base = int(str(rate_str).replace("%", "").strip())
-    except ValueError:
-        base = 0
-    clamped = max(-25, min(25, base + extra_pct))
-    return f"{clamped:+d}%"
-
-
 async def synthesize_line(
     text: str,
     voice_cfg: dict,
     wav_path: Path,
-    target_s: float,
     ffmpeg: str | None,
     sample_rate: int = 48000,
     force: bool = False,
 ) -> tuple[float, str, float]:
-    """Synthesize a Bengali dialogue line using edge-tts; returns (duration_s, backend_used, speed)."""
+    """Synthesize a Bengali dialogue line at natural speaking speed using edge-tts."""
     wav_path.parent.mkdir(parents=True, exist_ok=True)
     voice = voice_cfg.get("edge_voice", "bn-BD-PradeepNeural")
     rate = str(voice_cfg.get("rate", "+0%"))
     pitch = str(voice_cfg.get("pitch", "+0Hz"))
+    eq_profile = str(voice_cfg.get("eq_profile", ""))
 
     sig_payload = json.dumps(
-        {"text": text, "voice": voice, "rate": rate, "pitch": pitch, "target": round(target_s, 2)},
+        {"text": text, "voice": voice, "rate": rate, "pitch": pitch, "eq": eq_profile, "v": 2},
         ensure_ascii=False,
         sort_keys=True,
     )
@@ -145,22 +214,10 @@ async def synthesize_line(
     mp3_path = wav_path.with_suffix(".tmp.mp3")
     try:
         await _edge_tts_to_mp3(text, voice, rate, pitch, mp3_path)
-        _convert_mp3_to_wav(ffmpeg, mp3_path, wav_path, sample_rate)
+        _convert_mp3_to_wav(ffmpeg, mp3_path, wav_path, eq_profile=eq_profile, sample_rate=sample_rate)
         dur = wav_duration_s(wav_path)
-        speed_factor = 1.0
-
-        # If speech exceeds the gap before the next dialogue cue, re-synthesize slightly faster.
-        if dur > target_s and target_s >= 2.0:
-            ratio = min(1.20, dur / target_s)
-            extra_pct = min(20, max(6, int(round((ratio - 1.0) * 100))))
-            faster_rate = _scale_rate(rate, extra_pct)
-            await _edge_tts_to_mp3(text, voice, faster_rate, pitch, mp3_path)
-            _convert_mp3_to_wav(ffmpeg, mp3_path, wav_path, sample_rate)
-            dur = wav_duration_s(wav_path)
-            speed_factor = round(ratio, 3)
-
         sig_file.write_text(sig, encoding="utf-8")
-        return dur, f"edge_tts:{voice}", speed_factor
+        return dur, f"edge_tts:{voice}", 1.0
     finally:
         if mp3_path.exists():
             mp3_path.unlink(missing_ok=True)
@@ -173,18 +230,14 @@ async def generate_all(
     sample_rate: int = 48000,
     force: bool = False,
     allow_silent_fallback: bool = False,
-) -> dict:
+) -> tuple[dict, dict]:
     ffmpeg = find_ffmpeg()
     manifest = {}
     warnings = []
-    scene_offset = 0.0
     out.mkdir(parents=True, exist_ok=True)
 
     for scene in episode["scenes"]:
-        lines = scene.get("dialogue", [])
-        for index, line in enumerate(lines):
-            next_start = float(lines[index + 1]["start_s"]) if index + 1 < len(lines) else float(scene["duration_s"])
-            target = max(1.5, next_start - float(line["start_s"]) - 0.35)
+        for line in scene.get("dialogue", []):
             line_id = line["line_id"]
             voice_id = line["voice_id"]
             text_bn = line["text_bn"]
@@ -193,12 +246,12 @@ async def generate_all(
             profile = {**DEFAULT_VOICE_PROFILES.get(voice_id, {}), **voices_cfg.get(voice_id, {})}
             try:
                 duration, backend_used, speed = await synthesize_line(
-                    text_bn, profile, path, target, ffmpeg, sample_rate=sample_rate, force=force
+                    text_bn, profile, path, ffmpeg, sample_rate=sample_rate, force=force
                 )
             except Exception as exc:
                 if not allow_silent_fallback:
                     raise
-                duration = min(target, max(1.5, len(text_bn) * 0.09))
+                duration = max(1.8, len(text_bn) * 0.085)
                 write_silent_wav(path, duration, sample_rate=sample_rate)
                 backend_used = f"silent_fallback:{exc}"
                 speed = 1.0
@@ -208,25 +261,21 @@ async def generate_all(
                 "path": str(path.resolve()),
                 "duration_s": round(duration, 3),
                 "speed": speed,
-                "absolute_start_s": round(scene_offset + float(line["start_s"]), 3),
                 "voice_id": voice_id,
                 "character": line.get("character", ""),
+                "pan": float(profile.get("pan", 0.0)),
+                "label": str(profile.get("label", "")),
                 "backend": backend_used,
             }
-            if duration > target:
-                warnings.append(
-                    {
-                        "line_id": line_id,
-                        "warning": "TIMING_WARN",
-                        "duration_s": round(duration, 3),
-                        "target_s": round(target, 3),
-                    }
-                )
-        scene_offset += float(scene["duration_s"])
 
-    payload = {"lines": manifest, "warnings": warnings}
-    (out / "manifest.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    return payload
+    raw_payload = {"lines": manifest, "warnings": warnings}
+    resolved_episode, resolved_manifest = resolve_dynamic_timeline(episode, raw_payload)
+    (out / "manifest.json").write_text(json.dumps(resolved_manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    timeline_out = ROOT / "cache" / "timeline" / "resolved_episode.json"
+    timeline_out.parent.mkdir(parents=True, exist_ok=True)
+    timeline_out.write_text(json.dumps(resolved_episode, ensure_ascii=False, indent=2), encoding="utf-8")
+    return resolved_manifest, resolved_episode
 
 
 def main() -> int:
@@ -236,6 +285,7 @@ def main() -> int:
     parser.add_argument("--out", default="cache/tts")
     parser.add_argument("--sample-rate", type=int, default=48000)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--sync-episode", action="store_true", help="Sync dynamic durations back into --episode JSON.")
     parser.add_argument("--allow-silent-fallback", action="store_true")
     args = parser.parse_args()
 
@@ -252,7 +302,7 @@ def main() -> int:
     episode = json.loads(episode_path.read_text(encoding="utf-8"))
     voices_cfg = load_voices_config(voices_path)
 
-    payload = asyncio.run(
+    payload, resolved_episode = asyncio.run(
         generate_all(
             episode,
             voices_cfg,
@@ -262,11 +312,15 @@ def main() -> int:
             allow_silent_fallback=args.allow_silent_fallback,
         )
     )
+    if args.sync_episode:
+        episode_path.write_text(json.dumps(resolved_episode, ensure_ascii=False, indent=2), encoding="utf-8")
+
     print(
         json.dumps(
             {
                 "count": len(payload["lines"]),
                 "warnings": len(payload["warnings"]),
+                "total_duration_s": resolved_episode["duration_s"],
                 "manifest": str((out / "manifest.json").resolve()),
             },
             ensure_ascii=False,

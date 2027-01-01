@@ -62,9 +62,9 @@ def main() -> int:
 
     srt_escaped = _escape_ffmpeg_filter_path(srt)
     style = (
-        "FontName=Noto Sans,FontSize=21,PrimaryColour=&H00F4EFE4,"
-        "OutlineColour=&H00000000,BackColour=&H90000000,BorderStyle=4,"
-        "Outline=1,Shadow=0,MarginV=38,Alignment=2"
+        "FontName=Noto Sans,FontSize=15,PrimaryColour=&H00F4EFE4,"
+        "OutlineColour=&H00000000,BackColour=&H96000000,BorderStyle=4,"
+        "Outline=1,Shadow=0,MarginV=22,MarginL=36,MarginR=36,Alignment=2"
     )
     vf = f"subtitles='{srt_escaped}':force_style='{style}'"
 
@@ -91,7 +91,7 @@ def main() -> int:
             "-crf",
             "18",
             "-preset",
-            "fast",
+            "veryfast",
             "-pix_fmt",
             "yuv420p",
             "-c:a",

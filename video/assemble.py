@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble all rendered scene clips with multi-track Bengali VO, historical SFX, and underscore audio."""
+"""Assemble all rendered scene clips with spatially staged Bengali VO, crossfaded SFX, and smooth ducking."""
 from __future__ import annotations
 
 import argparse
@@ -50,46 +50,53 @@ def _db_to_gain(db: float) -> float:
     return float(10.0 ** (db / 20.0))
 
 
-def _apply_fades(arr: np.ndarray, fade_s: float, sr: int = 48000) -> np.ndarray:
-    fade_n = min(int(fade_s * sr), len(arr) // 3)
-    if fade_n < 2:
-        return arr
+def _apply_cosine_fades(arr: np.ndarray, fade_in_s: float, fade_out_s: float, sr: int = 48000) -> np.ndarray:
     out = arr.copy()
-    ramp = np.linspace(0.0, 1.0, fade_n, dtype=np.float32)
-    out[:fade_n] *= ramp
-    out[-fade_n:] *= ramp[::-1]
+    fin = min(int(round(fade_in_s * sr)), len(out) // 2)
+    fout = min(int(round(fade_out_s * sr)), len(out) // 2)
+    if fin >= 2:
+        t = np.linspace(0.0, math.pi, fin, dtype=np.float32)
+        out[:fin] *= 0.5 * (1.0 - np.cos(t))
+    if fout >= 2:
+        t = np.linspace(0.0, math.pi, fout, dtype=np.float32)
+        out[-fout:] *= 0.5 * (1.0 + np.cos(t))
     return out
 
 
 def mix_episode_audio(episode: dict, tts_manifest_path: Path, sfx_dir: Path, out_wav: Path, sr: int = 48000) -> dict:
-    """Mix Bengali VO, scene-level ambient loops, spot Foley SFX, and subtle period tanpura drone into stereo 48kHz WAV."""
-    total_duration_s = sum(float(s["duration_s"]) for s in episode["scenes"])
-    total_samples = int(round(total_duration_s * sr))
+    """Mix spatially staged Bengali VO, crossfaded scene ambient loops, spot Foley SFX, and tanpura drone."""
+    total_duration_s = round(sum(float(s["duration_s"]) for s in episode["scenes"]), 4)
+    total_samples = max(1, int(round(total_duration_s * sr)))
 
-    vo_bus = np.zeros(total_samples, dtype=np.float32)
+    vo_bus_l = np.zeros(total_samples, dtype=np.float32)
+    vo_bus_r = np.zeros(total_samples, dtype=np.float32)
     sfx_bus_l = np.zeros(total_samples, dtype=np.float32)
     sfx_bus_r = np.zeros(total_samples, dtype=np.float32)
 
-    # 1. Subtle continuous historical tanpura underscore drone (-25 dB)
+    # 1. Continuous subtle historical tanpura underscore drone (-24 dB)
     drone_path = sfx_dir / "ambient_tanpura_drone.wav"
     if drone_path.exists():
         drone = _read_wav_mono(drone_path, sr)
         if len(drone) > 0:
             reps = math.ceil(total_samples / len(drone))
             tiled = np.tile(drone, reps)[:total_samples]
-            tiled = _apply_fades(tiled, 3.0, sr)
+            tiled = _apply_cosine_fades(tiled, 2.0, 2.5, sr)
             gain = _db_to_gain(-24.0)
             sfx_bus_l += tiled * gain
             sfx_bus_r += np.roll(tiled, int(0.014 * sr)) * gain
 
-    # 2. Scene SFX loops and timed spot Foley effects
+    # 2. Scene SFX loops (with smooth 1.2s scene-boundary crossfade overlap) + dynamic spot Foley
     scene_offset_s = 0.0
     sfx_count = 0
-    for scene in episode["scenes"]:
+    overlap_s = 0.65
+    for scene_idx, scene in enumerate(episode["scenes"]):
         scene_dur = float(scene["duration_s"])
-        scene_start = int(round(scene_offset_s * sr))
-        scene_len = int(round(scene_dur * sr))
-        scene_end = min(total_samples, scene_start + scene_len)
+        raw_start = int(round(scene_offset_s * sr))
+        raw_end = min(total_samples, raw_start + int(round(scene_dur * sr)))
+
+        loop_start = max(0, raw_start - int(round(overlap_s * sr))) if scene_idx > 0 else raw_start
+        loop_end = min(total_samples, raw_end + int(round(overlap_s * sr))) if scene_idx < len(episode["scenes"]) - 1 else raw_end
+        loop_len = max(0, loop_end - loop_start)
 
         for idx, sfx in enumerate(scene.get("sfx", [])):
             asset_path = sfx_dir / f"{sfx['asset']}.wav"
@@ -102,26 +109,26 @@ def mix_episode_audio(episode: dict, tts_manifest_path: Path, sfx_dir: Path, out
             pan_l = 0.92 if idx % 2 == 0 else 1.05
             pan_r = 1.05 if idx % 2 == 0 else 0.92
 
-            if sfx.get("loop"):
-                reps = math.ceil((scene_end - scene_start) / len(clip))
-                seg = np.tile(clip, reps)[: scene_end - scene_start]
-                seg = _apply_fades(seg, 1.5, sr)
-                sfx_bus_l[scene_start:scene_end] += seg * gain * pan_l
-                sfx_bus_r[scene_start:scene_end] += np.roll(seg, int(0.008 * sr)) * gain * pan_r
+            if sfx.get("loop") and loop_len > 0:
+                reps = math.ceil(loop_len / len(clip))
+                seg = np.tile(clip, reps)[:loop_len]
+                seg = _apply_cosine_fades(seg, 1.2, 1.2, sr)
+                sfx_bus_l[loop_start:loop_end] += seg * gain * pan_l
+                sfx_bus_r[loop_start:loop_end] += np.roll(seg, int(0.008 * sr)) * gain * pan_r
                 sfx_count += 1
-            else:
+            elif not sfx.get("loop"):
                 at_s = float(sfx.get("at_s", 0.0))
-                pos = scene_start + int(round(at_s * sr))
-                if pos < total_samples:
+                pos = raw_start + int(round(at_s * sr))
+                if 0 <= pos < total_samples:
                     end_pos = min(total_samples, pos + len(clip))
-                    seg = clip[: end_pos - pos]
+                    seg = _apply_cosine_fades(clip[: end_pos - pos], 0.03, 0.08, sr)
                     sfx_bus_l[pos:end_pos] += seg * gain * pan_l
                     sfx_bus_r[pos:end_pos] += seg * gain * pan_r
                     sfx_count += 1
 
         scene_offset_s += scene_dur
 
-    # 3. Bengali dialogue / narration voiceover lines at exact absolute_start_s
+    # 3. Spatially staged Bengali VO lines with smooth micro-fades & Hann-smoothed ducking
     vo_count = 0
     duck_mask = np.ones(total_samples, dtype=np.float32)
     if tts_manifest_path.exists():
@@ -133,35 +140,47 @@ def mix_episode_audio(episode: dict, tts_manifest_path: Path, sfx_dir: Path, out
             clip = _read_wav_mono(wav_path, sr)
             if len(clip) == 0:
                 continue
+            clip = _apply_cosine_fades(clip, 0.022, 0.030, sr)
             pos = int(round(float(entry["absolute_start_s"]) * sr))
             if pos >= total_samples:
                 continue
             end_pos = min(total_samples, pos + len(clip))
-            vo_bus[pos:end_pos] += clip[: end_pos - pos] * 1.15
-            # Smoothly duck ambient SFX/music by ~5 dB during dialogue
-            pad = int(0.25 * sr)
+            seg = clip[: end_pos - pos] * 1.16
+
+            # Constant-power subtle stereo staging (-1.0 left .. +1.0 right)
+            pan = max(-0.35, min(0.35, float(entry.get("pan", 0.0))))
+            theta = (pan + 1.0) * (math.pi / 4.0)
+            gain_l = math.cos(theta) * math.sqrt(2.0)
+            gain_r = math.sin(theta) * math.sqrt(2.0)
+
+            vo_bus_l[pos:end_pos] += seg * gain_l
+            vo_bus_r[pos:end_pos] += seg * gain_r
+
+            # Gentle continuous ducking window during speech
+            pad = int(0.30 * sr)
             d0 = max(0, pos - pad)
             d1 = min(total_samples, end_pos + pad)
-            duck_mask[d0:d1] = np.minimum(duck_mask[d0:d1], 0.56)
+            duck_mask[d0:d1] = np.minimum(duck_mask[d0:d1], 0.54)
             vo_count += 1
 
-    # Smooth the ducking envelope to avoid clicks
-    kernel = np.ones(int(0.12 * sr), dtype=np.float32)
+    # Silky Hann-window smoothing (0.42s) for zero ducking pumping
+    win_len = max(3, int(0.42 * sr))
+    kernel = np.hanning(win_len).astype(np.float32)
     kernel /= kernel.sum()
     duck_smooth = np.convolve(duck_mask, kernel, mode="same")
 
-    mix_l = vo_bus + sfx_bus_l * duck_smooth
-    mix_r = vo_bus + sfx_bus_r * duck_smooth
+    mix_l = vo_bus_l + sfx_bus_l * duck_smooth
+    mix_r = vo_bus_r + sfx_bus_r * duck_smooth
 
-    # Soft limiter & gentle headroom normalization
+    # Soft headroom limiting
     peak = max(float(np.max(np.abs(mix_l))), float(np.max(np.abs(mix_r))), 1e-6)
     if peak > 0.92:
         scale = 0.92 / peak
         mix_l *= scale
         mix_r *= scale
 
-    mix_l = np.tanh(mix_l * 1.05) / np.tanh(1.05)
-    mix_r = np.tanh(mix_r * 1.05) / np.tanh(1.05)
+    mix_l = np.tanh(mix_l * 1.04) / np.tanh(1.04)
+    mix_r = np.tanh(mix_r * 1.04) / np.tanh(1.04)
 
     stereo = np.empty(total_samples * 2, dtype=np.int16)
     stereo[0::2] = (np.clip(mix_l, -0.99, 0.99) * 32767.0).astype(np.int16)
@@ -174,8 +193,8 @@ def mix_episode_audio(episode: dict, tts_manifest_path: Path, sfx_dir: Path, out
         wav.setframerate(sr)
         wav.writeframes(stereo.tobytes())
 
-    rms_db = round(20.0 * math.log10(max(float(np.sqrt(np.mean(mix_l ** 2))), 1e-6)), 2)
-    return {"vo_lines_mixed": vo_count, "sfx_events_mixed": sfx_count, "duration_s": total_duration_s, "rms_db": rms_db}
+    rms_db = round(20.0 * math.log10(max(float(np.sqrt(np.mean(0.5 * (mix_l ** 2 + mix_r ** 2)))), 1e-6)), 2)
+    return {"vo_lines_mixed": vo_count, "sfx_events_mixed": sfx_count, "duration_s": round(total_duration_s, 3), "rms_db": rms_db}
 
 
 def main() -> int:
@@ -206,6 +225,7 @@ def main() -> int:
     audio_stats = mix_episode_audio(episode, tts_manifest_path, sfx_dir, master_audio)
 
     ffmpeg = find_ffmpeg()
+    fps = int(episode.get("fps", 30))
     clips = [Path(p) for p in args.scene_clips if Path(p).exists()]
     if clips and ffmpeg:
         list_file = out.parent / "scene_clips.txt"
@@ -252,7 +272,7 @@ def main() -> int:
                 "-f",
                 "lavfi",
                 "-i",
-                f"color=c=0x1b1b1b:s=1920x1080:r=24:d={duration:.3f}",
+                f"color=c=0x1b1b1b:s=1920x1080:r={fps}:d={duration:.3f}",
                 "-i",
                 str(master_audio),
                 "-c:v",
