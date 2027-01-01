@@ -1,24 +1,27 @@
 project:
   name: plassey_ep01
-  fps: 6
-  resolution: [480, 270]
+  fps: 24
+  resolution: [1920, 1080]
   sample_rate: 48000
 
 paths:
   episode_json: data/episodes/ep01_merchant_privilege.json
   characters_dir: data/characters
   blend_scripts: blender/scripts
+  cinematic_shots: data/assets/cinematic_shots
+  sfx_dir: data/assets/audio_sfx
   cache: cache
   output: output
 
 render:
+  mode: cinematic
   engine: BLENDER_EEVEE
-  samples: 64
+  samples: 32
   denoise: true
   gpu: true
   per_scene_timeout_s: 3600
 
 tts:
-  backend: bangla_ai
-  default_voice: male_formal_01
+  backend: edge_tts
+  default_voice: narrator_bn_male
   speed_range: [0.85, 1.15]
