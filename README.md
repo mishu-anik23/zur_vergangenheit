@@ -47,6 +47,8 @@ Build the scene directly inside Blender:
 blender --background --python blender/scripts/build_scene.py -- --episode data/episodes/ep01_merchant_privilege.json --scene-id s01_hooghly_first_factory --output cache/renders/s01/s01.blend
 ```
 
+The seven generated `.blend` scenes are stored under `cache/renders/`. A still preview for each scene is stored under `cache/preview/<scene_id>/0001.png`, and `cache/preview/scene-preview.mp4` is a short, silent scene reel for review. These previews are not the full episode render.
+
 ## Validation
 
 ```powershell

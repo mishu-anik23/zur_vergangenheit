@@ -30,10 +30,23 @@ def build_scene(episode_path, scene_id, output):
 
     from characters import load_characters
     characters_dir=ROOT/"data"/"characters"
-    load_characters(bpy,scene_cfg.get("characters_present",[]),characters_dir,env_result["anchors"])
+    actors=load_characters(
+        bpy,
+        scene_cfg.get("characters_present",[]),
+        characters_dir,
+        env_result["anchors"],
+        int(scene_cfg["year"]),
+    )
 
     from camera_rigs import create_cameras
-    cameras=create_cameras(bpy,scene_cfg.get("camera_shots",[]),bpy.context.scene,float(scene_cfg["duration_s"]))
+    actor_targets={actor.name.removeprefix("CHAR_"):actor.location.copy() for actor in actors}
+    cameras=create_cameras(
+        bpy,
+        scene_cfg.get("camera_shots",[]),
+        bpy.context.scene,
+        float(scene_cfg["duration_s"]),
+        actor_targets,
+    )
 
     bpy.context.scene.render.engine="BLENDER_EEVEE"
     bpy.context.scene.render.resolution_x=480
@@ -46,7 +59,13 @@ def build_scene(episode_path, scene_id, output):
 
     output.parent.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(output))
-    print(json.dumps({"scene_id":scene_id,"output":str(output),"cameras":len(cameras)},ensure_ascii=False))
+    print(json.dumps({
+        "scene_id":scene_id,
+        "output":str(output),
+        "cameras":len(cameras),
+        "characters":len(actors),
+        "mesh_objects":sum(obj.type=="MESH" for obj in bpy.context.scene.objects),
+    },ensure_ascii=False))
 
 
 def main():

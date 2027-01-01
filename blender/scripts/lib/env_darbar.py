@@ -18,6 +18,24 @@ def build(bpy, scene_cfg):
     dais=apply_material(bpy.context.object,pillar_mat)
     dais.name="NawabDais"
     dais.scale=(3.4,1.5,0.9)
+    gold=material(bpy,"Court gilding",(0.62,0.41,0.12),0.48)
+    for x in (-5,5):
+        bpy.ops.mesh.primitive_cube_add(size=1,location=(x,3.72,2.4))
+        panel=apply_material(bpy.context.object,gold)
+        panel.name="Persian calligraphy panel"
+        panel.scale=(1.1,0.08,1.6)
+        for z in (1.8,2.15,2.5,2.85):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=1,location=(x,3.62,z))
+            ornament=apply_material(bpy.context.object,material(bpy,f"Court calligraphy ornament {x}-{z}",(0.22,0.12,0.055)))
+            ornament.name="Calligraphy ornament"
+            ornament.scale=(0.26,0.04,0.035)
+    for x in (-3.5,3.5):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=0.07,depth=1.2,location=(x,-2,0.75))
+        stand=apply_material(bpy.context.object,gold)
+        stand.name="Court candle stand"
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=0.14,location=(x,-2,1.45))
+        flame=apply_material(bpy.context.object,material(bpy,f"Court lamp flame {x}",(1.0,0.45,0.08)))
+        flame.name="Court lamp"
     setup_lighting(bpy,scene_cfg.get("lighting",{}).get("preset","day_clear"))
     anchors={"char_nawab_pos":(0,2,0),"char_agent_pos":(-3,-2,0),"court_attendants":(0,-5,0)}
     return {"anchors":anchors,"cameras":{},"lights":[],"ground_y":-0.05}
